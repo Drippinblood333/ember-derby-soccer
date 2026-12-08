@@ -14,6 +14,8 @@ export function createBall() {
     owner: null, // the player dribbling it, or null while loose
     lastTouch: 'ember',
     lastShooter: null, // who took the last shot, for the goal feed
+    passLockPlayer: null, // the passer/shooter may not re-catch at once
+    passLockTimer: 0,
     spin: 0,
     trail: [],
   };
@@ -27,6 +29,8 @@ export function resetBall(ball, kickingTeam) {
   ball.owner = null;
   ball.lastTouch = kickingTeam;
   ball.lastShooter = null;
+  ball.passLockPlayer = null;
+  ball.passLockTimer = 0;
   ball.trail = [];
 }
 
@@ -36,6 +40,7 @@ function inGoalMouth(y) {
 
 // Returns 'ember' | 'azure' when a goal is scored, else null.
 export function updateBall(ball, players, dt) {
+  if (ball.passLockTimer > 0) ball.passLockTimer -= dt;
   if (ball.owner) {
     const carrier = ball.owner;
     ball.x = carrier.x + Math.cos(carrier.facing) * PHYSICS.dribbleOffset;
@@ -86,6 +91,7 @@ export function updateBall(ball, players, dt) {
   // A loose ball is picked up by the first player who reaches it.
   for (const p of players) {
     if (p.stumble > 0) continue;
+    if (p === ball.passLockPlayer && ball.passLockTimer > 0) continue;
     if (distance(p.x, p.y, ball.x, ball.y) < PHYSICS.pickupRadius + r) {
       ball.owner = p;
       ball.lastTouch = p.team;
@@ -105,6 +111,11 @@ export function shootBall(ball, from, targetX, targetY, speed, spread = 0, rng =
   ball.vy = Math.sin(angle) * speed;
   ball.lastTouch = from.team;
   ball.lastShooter = from;
+  // The ball starts 20px from the passer, inside the 29px pick-up radius:
+  // without this lock the passer would catch their own pass on the next
+  // frame and the ball would never leave their feet.
+  ball.passLockPlayer = from;
+  ball.passLockTimer = 0.35;
   from.facing = angle;
 }
 
